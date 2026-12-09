@@ -110,6 +110,9 @@
       size: A4 portrait;
       margin: 0;
     }
+    #batch-print-container {
+      display: none;
+    }
     @media print {
       body {
         background: #fff !important;
@@ -144,6 +147,38 @@
         width: 210mm !important;
         height: 296.8mm !important;
         page-break-after: avoid !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body.batch-printing > *:not(#batch-print-container) {
+        display: none !important;
+      }
+      body.batch-printing #batch-print-container {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .batch-print-page {
+        width: 210mm !important;
+        height: 296.8mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        page-break-after: always !important;
+        break-after: page !important;
+        background: #fff !important;
+      }
+      .batch-print-page:last-child {
+        page-break-after: auto !important;
+        break-after: auto !important;
+      }
+      .batch-print-page img {
+        width: 210mm !important;
+        height: 296.8mm !important;
+        object-fit: contain !important;
+        display: block !important;
+        transform: scale(0.965) !important;
+        transform-origin: center center !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
@@ -1005,6 +1040,14 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
             btn.textContent = totalPages > 1 ? `ดาวน์โหลด PDF (${totalPages} ใบ)` : 'ดาวน์โหลด PDF';
           }
         }
+        const printBtn = document.getElementById('btn-print');
+        if (printBtn && !printBtn.disabled) {
+          if (totalCases > 1) {
+            printBtn.textContent = `พิมพ์ทั้งหมด (${totalCases} เคส / ${totalPages} ใบ)`;
+          } else {
+            printBtn.textContent = totalPages > 1 ? `พิมพ์ทั้งหมด (${totalPages} ใบ)` : 'พิมพ์ / Save PDF';
+          }
+        }
       }
 
 
@@ -1638,7 +1681,7 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
         const bin = atob(b64);
         const jpegBytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) jpegBytes[i] = bin.charCodeAt(i);
-        return { bytes: jpegBytes, w: W, h: H };
+        return { bytes: jpegBytes, w: W, h: H, dataUrl };
       }
 
       async function generatePdfBlob() {
@@ -1825,8 +1868,76 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
           showToast('ล้างข้อมูลเรียบร้อย');
         });
 
-        document.getElementById('btn-print').addEventListener('click', () => {
-          window.print();
+        document.getElementById('btn-print').addEventListener('click', async () => {
+          const printBtn = document.getElementById('btn-print');
+          const origText = printBtn.textContent;
+          printBtn.disabled = true;
+          printBtn.textContent = 'กำลังเตรียมหน้าพิมพ์...';
+
+          const container = document.getElementById('batch-print-container');
+          try {
+            if (document.fonts && document.fonts.ready) {
+              try { await document.fonts.ready; } catch (e) {}
+            }
+            saveStateToActiveCase();
+            const savedIdx = activeCaseIdx;
+            const allCases = cases.length ? cases : [Object.assign({}, state)];
+            const pageImgs = [];
+
+            for (const c of allCases) {
+              Object.assign(state, c);
+              const list = (c.selectedTemplates && c.selectedTemplates.length) ? c.selectedTemplates : [state.template];
+              for (const tpl of list) {
+                const res = renderTemplateToJpeg(tpl);
+                if (res && res.dataUrl) {
+                  pageImgs.push(res.dataUrl);
+                }
+              }
+            }
+
+            if (cases.length) {
+              Object.assign(state, cases[savedIdx]);
+              renderOverlay();
+            }
+
+            container.innerHTML = '';
+            const decodePromises = pageImgs.map((src) => {
+              const pageDiv = document.createElement('div');
+              pageDiv.className = 'batch-print-page';
+              const img = document.createElement('img');
+              img.src = src;
+              pageDiv.appendChild(img);
+              container.appendChild(pageDiv);
+              if (img.decode) {
+                return img.decode().catch(() => {});
+              }
+              return new Promise((resolve) => {
+                if (img.complete) return resolve();
+                img.onload = resolve;
+                img.onerror = resolve;
+              });
+            });
+
+            await Promise.all(decodePromises);
+            document.body.classList.add('batch-printing');
+
+            const cleanup = () => {
+              document.body.classList.remove('batch-printing');
+              container.innerHTML = '';
+              window.removeEventListener('afterprint', cleanup);
+            };
+            window.addEventListener('afterprint', cleanup);
+            setTimeout(() => {
+              window.print();
+            }, 60);
+          } catch (err) {
+            console.error(err);
+            document.body.classList.remove('batch-printing');
+            window.print();
+          } finally {
+            printBtn.disabled = false;
+            printBtn.textContent = origText;
+          }
         });
 
         document.getElementById('btn-close-ready').addEventListener('click', () => {
@@ -2139,5 +2250,6 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
       scaleA4Preview();
     })();
   </script>
+  <div id="batch-print-container" aria-hidden="true"></div>
 </body>
 </html>
