@@ -239,31 +239,38 @@
     <!-- LEFT: Paste Ticket & Edit Panel -->
     <section id="editor-pane" class="no-print lg:col-span-5 space-y-3.5 lg:max-h-[calc(100vh-76px)] lg:overflow-y-auto lg:pr-1">
 
-      <!-- Card 0: AITT Direct Case Fetch (via Netlify Function + PIN) -->
+      <!-- Card 0: AITT Direct Case Fetch (via Netlify Function) -->
       <div id="aitt-fetch-card" class="bg-white rounded-xl border-2 border-indigo-200 shadow-sm p-3.5 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <h2 class="text-sm font-bold text-indigo-700">ดึงเคสจาก AITT ด้วยเลขเคส</h2>
-            <span id="aitt-token-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800">ยังไม่ใส่ PIN</span>
-          </div>
-          <button id="btn-toggle-token" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition">ตั้งค่า PIN</button>
-        </div>
-
-        <div id="aitt-token-panel" class="hidden rounded-lg bg-slate-50 border border-slate-200 p-2.5 space-y-1.5">
-          <div class="text-[11px] text-slate-600">ใส่ <b>รหัส PIN</b> ที่ตั้งไว้ในหลังบ้าน Netlify (<b>APP_PIN</b>) เพื่อปลดล็อกการดึงเคส — ใส่ครั้งเดียวจำไว้ในเครื่องนี้ ส่วน Token เก็บไว้ที่หลังบ้าน <b>AITT_TOKEN</b></div>
-          <div class="flex items-center gap-1.5">
-            <input id="in-aittToken" type="password" class="field-input text-xs" placeholder="ใส่รหัส PIN ของคุณ..." />
-            <button id="btn-save-aitt-token" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shrink-0 transition">บันทึก PIN</button>
-            <button id="btn-clear-aitt-token" type="button" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 shrink-0 transition">ล้าง</button>
+            <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800">พร้อมใช้งาน ✓</span>
           </div>
         </div>
 
         <div class="flex items-center gap-1.5">
-          <input id="in-aittCaseIds" type="text" class="field-input text-xs font-mono" placeholder="พิมพ์เลขเคส เช่น 1479305 (ใส่หลายเลขเว้นวรรคได้)" />
+          <input id="in-aittCaseIds" type="text" class="field-input text-xs font-mono" placeholder="พิมพ์เลขเคส เช่น 1479305 หรือ N6910022911 (เว้นวรรคได้)" />
           <button id="btn-aitt-fetch" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shrink-0 transition">ดึงเคส</button>
           <button id="btn-aitt-append" type="button" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 shrink-0 transition">+ เพิ่มเคส</button>
         </div>
+        <div class="pt-1.5 border-t border-slate-100 space-y-1.5">
+          <div class="flex items-center gap-1.5">
+            <input id="in-aittEngineer" type="text" class="field-input text-xs font-mono uppercase" placeholder="รหัสช่าง เช่น P19-023 (เว้นว่าง = ของตัวเอง)" />
+            <input id="in-aittOnsiteDate" type="date" class="field-input text-xs font-mono w-36 shrink-0" title="วันที่ Onsite (ค่าเริ่มต้น = วันนี้)" />
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-aitt-onsite" type="button" class="flex-1 px-3 py-2 text-xs font-bold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition shadow-sm">ดึงใบงาน Onsite ทั้งหมด</button>
+            <button id="btn-aitt-onsite-append" type="button" class="px-2.5 py-2 text-xs font-semibold rounded-lg border border-teal-600 text-teal-700 hover:bg-teal-50 shrink-0 transition">+ เพิ่มจาก Onsite</button>
+          </div>
+        </div>
         <div id="aitt-status-msg" class="hidden text-xs font-medium rounded-lg px-2.5 py-1.5"></div>
+        <div id="aitt-pdf-box" class="hidden rounded-lg bg-teal-50/70 border border-teal-200 p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-teal-800">ไฟล์ PDF แนบในเคส (รวมตอนพิมพ์ / บันทึก PDF)</span>
+            <span id="aitt-pdf-count" class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-teal-600 text-white">0</span>
+          </div>
+          <div id="aitt-pdf-list" class="space-y-1 max-h-40 overflow-y-auto"></div>
+        </div>
       </div>
 
       <!-- Card 1: Quick Paste Ticket Box -->
@@ -805,8 +812,8 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
         if (!caseId) {
           for (const line of lines) {
             const t = cleanVal(line);
-            if (/^\d{8,12}$/.test(t)) {
-              caseId = t;
+            if (/^[A-Za-z]{0,4}\d{8,12}$/.test(t)) {
+              caseId = t.toUpperCase();
               break;
             }
           }
@@ -833,8 +840,13 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
           if (tm) reqTime = tm[1];
         }
         const problem = grab(/^[ \t]*Case[ \t]*Title[ \t]*[:：][ \t]*([^\n]*)$/im);
+        let hpCaseVal = grab(/^[ \t]*HP[ \t]*Case(?:[ \t]*ID)?[ \t]*[:：][ \t]*([^\n]*)$/im);
+        if (hpCaseVal) {
+          hpCaseVal = hpCaseVal.replace(/\s*Type\s*[:：].*$/i, '').trim();
+        }
+        const explicitWo = grab(/^[ \t]*Work[ \t]*Order(?:[ \t]*ID)?[ \t]*[:：][ \t]*([^\n]*)$/im);
         const woMatch = text.match(/(?:^|[^A-Za-z0-9])(51\d{6,10})(?:$|[^A-Za-z0-9])/);
-        const workOrderId = woMatch ? woMatch[1] : '';
+        const workOrderId = hpCaseVal || explicitWo || (woMatch ? woMatch[1] : '');
 
         state.caseId = caseId;
         state.sub = sub;
@@ -891,13 +903,19 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
         return item;
       }
 
+      function isHpProductDevice(dev) {
+        const s = String(dev || '').toLowerCase();
+        const isOtherBrand = /\b(fuji|xerox|brother|epson|canon|kyocera|ricoh|oki|lexmark|pantum|samsung|asus|acer|dell|lenovo|msi|apple|macbook|huawei|toshiba|sharp|konica|minolta|olivetti|tally|cisco|aruba|mikrotik|tp-link|ubiquiti|apc|eaton|zebra|honeywell|bixolon)\b/.test(s);
+        if (isOtherBrand) return false;
+        return /\bhp\b|hewlett|laserjet|officejet|deskjet|designjet|pagewide|probook|elitebook|prodesk|elitedesk|proone|eliteone|zbook|omnibook|pavilion|victus|envy|omen|\be4\d{4}\b|\be8\d{4}\b/.test(s);
+      }
+
       function computeAutoRoute(item) {
         const proj = String(item.project || '').toLowerCase();
         const dev = `${item.productName || ''} ${item.productFull || ''} ${item.product || ''} ${item.problem || ''}`.toLowerCase();
+        const cid = String(item.caseId || '').trim();
         if (proj.includes('leeka')) {
-          const isOtherBrand = /fuji|xerox|brother|epson|canon|kyocera|ricoh|oki|lexmark|pantum|samsung/.test(dev);
-          const isHpBrand = /\bhp\b|laserjet|officejet|deskjet|designjet|pagewide|e4\d{4}/.test(dev) && !isOtherBrand;
-          return isHpBrand
+          return isHpProductDevice(dev)
             ? { list: ['hp', 'ags'], reason: 'Leeka (เครื่อง HP) → ใบงาน HP + AGS' }
             : { list: ['ags'], reason: 'Leeka (รุ่นอื่นที่ไม่ใช่ HP) → ใบงาน AGS' };
         }
@@ -909,6 +927,11 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
         }
         if (proj.includes('ghb') || proj.includes('egat') || proj.includes('ธอส') || proj.includes('กฟผ')) {
           return { list: ['mission', 'hp'], reason: 'GHB / EGAT → ใบงาน Mission + HP' };
+        }
+        if (/^[A-Za-z]{1,4}\d{6,12}$/.test(cid)) {
+          return isHpProductDevice(dev)
+            ? { list: ['hp'], reason: `เคส ${cid.toUpperCase()} (เครื่อง HP) → ใบงาน HPI` }
+            : { list: ['ags'], reason: `เคส ${cid.toUpperCase()} (รุ่นอื่นที่ไม่ใช่ HP) → ใบงาน AGS` };
         }
         return { list: ['hp'], reason: 'โปรเจกต์ทั่วไป → ใช้ใบงาน HP' };
       }
@@ -984,39 +1007,10 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
       }
 
       function autoSelectTemplates() {
-        const proj = String(state.project || '').toLowerCase();
-        const dev = `${state.productName || ''} ${state.product || ''} ${state.problem || ''}`.toLowerCase();
-
-        let list = ['hp'];
-        let reason = 'โปรเจกต์ทั่วไป → ใช้ใบงาน HP';
-
-        if (proj.includes('leeka')) {
-          const isOtherBrand = /fuji|xerox|brother|epson|canon|kyocera|ricoh|oki|lexmark|pantum|samsung/.test(dev);
-          const isHpBrand = /\bhp\b|laserjet|officejet|deskjet|designjet|pagewide|e4\d{4}/.test(dev) && !isOtherBrand;
-          if (isHpBrand) {
-            list = ['hp', 'ags'];
-            reason = 'Leeka (เครื่อง HP) → ใบงาน HP + AGS';
-          } else {
-            list = ['ags'];
-            reason = 'Leeka (รุ่นอื่นที่ไม่ใช่ HP) → ใบงาน AGS';
-          }
-        } else if (proj.includes('gsb') || proj.includes('ออมสิน')) {
-          const isPassbook = /passbook|plq|pr2|olivetti|tally|พิมพ์สมุด|เครื่องปริ้น|printer/.test(dev);
-          if (isPassbook) {
-            list = ['gsb'];
-            reason = 'GSB (เครื่องปริ้น/Passbook) → ใบงาน GSB';
-          } else {
-            list = ['hp', 'gsb'];
-            reason = 'GSB (เครื่อง PC) → ใบงาน HP + GSB';
-          }
-        } else if (proj.includes('ghb') || proj.includes('egat') || proj.includes('ธอส') || proj.includes('กฟผ')) {
-          list = ['mission', 'hp'];
-          reason = 'GHB / EGAT → ใบงาน Mission + HP';
-        }
-
-        state.selectedTemplates = list;
-        state.template = list[0];
-        document.getElementById('auto-route-reason').textContent = reason;
+        const routed = computeAutoRoute(state);
+        state.selectedTemplates = routed.list;
+        state.template = routed.list[0];
+        document.getElementById('auto-route-reason').textContent = routed.reason;
         syncOutputCheckboxes();
         applyTemplateUI();
       }
@@ -1684,6 +1678,193 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
         return { bytes: jpegBytes, w: W, h: H, dataUrl };
       }
 
+      // === AITT Case PDF Attachments (Upload File + e-CSO) ===
+      let aittAttachedPdfs = [];
+      const aittPdfBinaryCache = new Map();
+      let pdfJsLoadPromise = null;
+
+      function ensurePdfJsLoaded() {
+        if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+        if (pdfJsLoadPromise) return pdfJsLoadPromise;
+        pdfJsLoadPromise = new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+          s.onload = () => {
+            if (window.pdfjsLib) {
+              window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+                'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+              resolve(window.pdfjsLib);
+            } else {
+              reject(new Error('โหลด pdf.js ไม่สำเร็จ'));
+            }
+          };
+          s.onerror = () => reject(new Error('เชื่อมต่อ CDN ของ pdf.js ไม่สำเร็จ'));
+          document.head.appendChild(s);
+        });
+        return pdfJsLoadPromise;
+      }
+
+      async function fetchAttachedPdfBytes(fileItem) {
+        if (aittPdfBinaryCache.has(fileItem.key)) {
+          return aittPdfBinaryCache.get(fileItem.key);
+        }
+        const url = `/api/casefiles?action=download&type=${encodeURIComponent(fileItem.type)}&id=${encodeURIComponent(fileItem.id)}`;
+        const resp = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'Accept': 'application/pdf'
+          }
+        });
+        if (!resp.ok) {
+          throw new Error(`โหลดไฟล์ ${fileItem.label} ไม่สำเร็จ (HTTP ${resp.status})`);
+        }
+        const buf = new Uint8Array(await resp.arrayBuffer());
+        aittPdfBinaryCache.set(fileItem.key, buf);
+        return buf;
+      }
+
+      async function renderPdfBytesToJpegPages(pdfBytes) {
+        const pdfjsLib = await ensurePdfJsLoaded();
+        const loadingTask = pdfjsLib.getDocument({ data: pdfBytes.slice() });
+        const pdfDoc = await loadingTask.promise;
+        const outPages = [];
+        const targetW = 1654;
+        const targetH = 2339;
+
+        for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+          const page = await pdfDoc.getPage(pageNum);
+          const baseVp = page.getViewport({ scale: 1 });
+          const scale = Math.min(targetW / baseVp.width, targetH / baseVp.height);
+          const vp = page.getViewport({ scale });
+
+          const pageCanvas = document.createElement('canvas');
+          pageCanvas.width = Math.round(vp.width);
+          pageCanvas.height = Math.round(vp.height);
+          const pCtx = pageCanvas.getContext('2d');
+          pCtx.fillStyle = '#ffffff';
+          pCtx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+          await page.render({ canvasContext: pCtx, viewport: vp }).promise;
+
+          // Center on standard A4 canvas so print & export match CSO pages cleanly
+          const a4Canvas = document.createElement('canvas');
+          a4Canvas.width = targetW;
+          a4Canvas.height = targetH;
+          const a4Ctx = a4Canvas.getContext('2d');
+          a4Ctx.fillStyle = '#ffffff';
+          a4Ctx.fillRect(0, 0, targetW, targetH);
+          const dx = Math.round((targetW - pageCanvas.width) / 2);
+          const dy = Math.round((targetH - pageCanvas.height) / 2);
+          a4Ctx.drawImage(pageCanvas, dx, dy);
+
+          const dataUrl = a4Canvas.toDataURL('image/jpeg', 0.92);
+          const b64 = dataUrl.split(',')[1];
+          const bin = atob(b64);
+          const jpegBytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) jpegBytes[i] = bin.charCodeAt(i);
+          outPages.push({ bytes: jpegBytes, w: targetW, h: targetH, dataUrl });
+        }
+        return outPages;
+      }
+
+      function matchAttachmentsForCase(caseObj, usedKeys) {
+        const hay = [
+          caseObj && caseObj.caseId,
+          caseObj && caseObj.customerId,
+          caseObj && caseObj.workOrderId,
+          caseObj && caseObj.csoNo,
+          caseObj && caseObj.rawText
+        ].filter(Boolean).join(' ');
+
+        const matched = [];
+        for (const item of aittAttachedPdfs) {
+          if (!item.checked || usedKeys.has(item.key)) continue;
+          const isMatch = (item.matchIds || []).some((id) => id && hay.includes(id));
+          if (isMatch) {
+            usedKeys.add(item.key);
+            matched.push(item);
+          }
+        }
+        return matched;
+      }
+
+      function renderAittPdfBox() {
+        const box = document.getElementById('aitt-pdf-box');
+        const listEl = document.getElementById('aitt-pdf-list');
+        const countEl = document.getElementById('aitt-pdf-count');
+        if (!box || !listEl || !countEl) return;
+
+        if (!aittAttachedPdfs.length) {
+          box.classList.add('hidden');
+          listEl.innerHTML = '';
+          countEl.textContent = '0';
+          return;
+        }
+
+        box.classList.remove('hidden');
+        const checkedCount = aittAttachedPdfs.filter((f) => f.checked).length;
+        countEl.textContent = `${checkedCount}/${aittAttachedPdfs.length}`;
+        listEl.innerHTML = '';
+
+        for (const item of aittAttachedPdfs) {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 bg-white rounded-md border border-teal-100 px-2 py-1 text-[11px]';
+
+          const labelEl = document.createElement('label');
+          labelEl.className = 'flex items-center gap-1.5 min-w-0 cursor-pointer flex-1';
+
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = !!item.checked;
+          cb.className = 'rounded border-teal-400 text-teal-600 shrink-0';
+          cb.addEventListener('change', () => {
+            item.checked = cb.checked;
+            const c = aittAttachedPdfs.filter((f) => f.checked).length;
+            countEl.textContent = `${c}/${aittAttachedPdfs.length}`;
+          });
+
+          const tag = document.createElement('span');
+          tag.className = item.type === 'ecso'
+            ? 'px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-bold text-[10px] shrink-0'
+            : 'px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px] shrink-0';
+          tag.textContent = item.type === 'ecso' ? 'e-CSO' : 'ไฟล์แนบ';
+
+          const txt = document.createElement('span');
+          txt.className = 'truncate text-slate-700 font-medium';
+          const prefix = item.case_label ? `[${item.case_label}] ` : '';
+          txt.textContent = `${prefix}${item.label}`;
+          txt.title = `${prefix}${item.label}${item.file_store_name ? ' (' + item.file_store_name + ')' : ''}`;
+
+          labelEl.appendChild(cb);
+          labelEl.appendChild(tag);
+          labelEl.appendChild(txt);
+
+          const btnOpen = document.createElement('button');
+          btnOpen.type = 'button';
+          btnOpen.className = 'px-2 py-0.5 text-[10px] font-semibold rounded border border-teal-500 text-teal-700 hover:bg-teal-50 shrink-0';
+          btnOpen.textContent = 'เปิดดู';
+          btnOpen.addEventListener('click', async () => {
+            const orig = btnOpen.textContent;
+            btnOpen.disabled = true;
+            btnOpen.textContent = '...';
+            try {
+              const bytes = await fetchAttachedPdfBytes(item);
+              const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+              window.open(blobUrl, '_blank');
+              setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+            } catch (err) {
+              alert(err.message || 'เปิดไฟล์ PDF ไม่สำเร็จ');
+            } finally {
+              btnOpen.disabled = false;
+              btnOpen.textContent = orig;
+            }
+          });
+
+          row.appendChild(labelEl);
+          row.appendChild(btnOpen);
+          listEl.appendChild(row);
+        }
+      }
+
       async function generatePdfBlob() {
         if (document.fonts && document.fonts.ready) {
           try { await document.fonts.ready; } catch (e) { /* ignore */ }
@@ -1692,11 +1873,34 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
         const savedIdx = activeCaseIdx;
         const allCases = cases.length ? cases : [Object.assign({}, state)];
         const pages = [];
+        const usedPdfKeys = new Set();
         for (const c of allCases) {
           Object.assign(state, c);
           const list = (c.selectedTemplates && c.selectedTemplates.length) ? c.selectedTemplates : [state.template];
           for (const tpl of list) {
             pages.push(renderTemplateToJpeg(tpl));
+          }
+          const matchedPdfs = matchAttachmentsForCase(c, usedPdfKeys);
+          for (const pdfItem of matchedPdfs) {
+            try {
+              const pdfBytes = await fetchAttachedPdfBytes(pdfItem);
+              const renderedPages = await renderPdfBytesToJpegPages(pdfBytes);
+              pages.push(...renderedPages);
+            } catch (e) {
+              console.warn('Skip PDF attachment:', pdfItem.label, e);
+            }
+          }
+        }
+        // Append any remaining checked PDFs not matched by case text
+        for (const pdfItem of aittAttachedPdfs) {
+          if (!pdfItem.checked || usedPdfKeys.has(pdfItem.key)) continue;
+          usedPdfKeys.add(pdfItem.key);
+          try {
+            const pdfBytes = await fetchAttachedPdfBytes(pdfItem);
+            const renderedPages = await renderPdfBytesToJpegPages(pdfBytes);
+            pages.push(...renderedPages);
+          } catch (e) {
+            console.warn('Skip PDF attachment:', pdfItem.label, e);
           }
         }
         if (cases.length) {
@@ -1883,6 +2087,7 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
             const savedIdx = activeCaseIdx;
             const allCases = cases.length ? cases : [Object.assign({}, state)];
             const pageImgs = [];
+            const usedPdfKeys = new Set();
 
             for (const c of allCases) {
               Object.assign(state, c);
@@ -1892,6 +2097,33 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
                 if (res && res.dataUrl) {
                   pageImgs.push(res.dataUrl);
                 }
+              }
+              const matchedPdfs = matchAttachmentsForCase(c, usedPdfKeys);
+              for (const pdfItem of matchedPdfs) {
+                try {
+                  printBtn.textContent = `กำลังดึง PDF แนบ (${pdfItem.case_label || pdfItem.label})...`;
+                  const pdfBytes = await fetchAttachedPdfBytes(pdfItem);
+                  const renderedPages = await renderPdfBytesToJpegPages(pdfBytes);
+                  for (const rp of renderedPages) {
+                    if (rp && rp.dataUrl) pageImgs.push(rp.dataUrl);
+                  }
+                } catch (e) {
+                  console.warn('Skip PDF attachment on print:', pdfItem.label, e);
+                }
+              }
+            }
+            for (const pdfItem of aittAttachedPdfs) {
+              if (!pdfItem.checked || usedPdfKeys.has(pdfItem.key)) continue;
+              usedPdfKeys.add(pdfItem.key);
+              try {
+                printBtn.textContent = `กำลังดึง PDF แนบ (${pdfItem.case_label || pdfItem.label})...`;
+                const pdfBytes = await fetchAttachedPdfBytes(pdfItem);
+                const renderedPages = await renderPdfBytesToJpegPages(pdfBytes);
+                for (const rp of renderedPages) {
+                  if (rp && rp.dataUrl) pageImgs.push(rp.dataUrl);
+                }
+              } catch (e) {
+                console.warn('Skip PDF attachment on print:', pdfItem.label, e);
               }
             }
 
@@ -2020,35 +2252,36 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
       }
 
 
-      // === AITT Direct Case Fetch via Netlify Function (/api/casedetail/*) + PIN ===
+      // === AITT Direct Case Fetch via Netlify Functions (No PIN) ===
       function initAittFetcher() {
-        const PIN_KEY = 'aitt_app_pin_v1';
-        const badge = document.getElementById('aitt-token-badge');
-        const tokenPanel = document.getElementById('aitt-token-panel');
-        const btnToggleToken = document.getElementById('btn-toggle-token');
-        const inPin = document.getElementById('in-aittToken');
-        const btnSavePin = document.getElementById('btn-save-aitt-token');
-        const btnClearPin = document.getElementById('btn-clear-aitt-token');
         const inCaseIds = document.getElementById('in-aittCaseIds');
         const btnFetch = document.getElementById('btn-aitt-fetch');
         const btnAppend = document.getElementById('btn-aitt-append');
+        const btnOnsite = document.getElementById('btn-aitt-onsite');
+        const btnOnsiteAppend = document.getElementById('btn-aitt-onsite-append');
+        const inEngineer = document.getElementById('in-aittEngineer');
+        const inOnsiteDate = document.getElementById('in-aittOnsiteDate');
+        const ENG_KEY = 'aitt_engineer_id_v1';
+        if (inEngineer) {
+          try {
+            const savedEng = localStorage.getItem(ENG_KEY) || '';
+            if (savedEng) inEngineer.value = savedEng;
+          } catch (e) {}
+          inEngineer.addEventListener('change', () => {
+            const v = inEngineer.value.trim().toUpperCase();
+            inEngineer.value = v;
+            try {
+              if (v) localStorage.setItem(ENG_KEY, v);
+              else localStorage.removeItem(ENG_KEY);
+            } catch (e) {}
+          });
+        }
+        if (inOnsiteDate && !inOnsiteDate.value) {
+          const nowBkk = new Date(Date.now() + 7 * 3600 * 1000);
+          inOnsiteDate.value = nowBkk.toISOString().slice(0, 10);
+        }
         const statusMsg = document.getElementById('aitt-status-msg');
         if (!inCaseIds || !btnFetch) return;
-
-        function getSavedPin() {
-          try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; }
-        }
-
-        function updateBadge() {
-          const pin = getSavedPin();
-          if (pin) {
-            badge.textContent = 'พร้อมใช้งาน ✓';
-            badge.className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800';
-          } else {
-            badge.textContent = 'ยังไม่ใส่ PIN';
-            badge.className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800';
-          }
-        }
 
         function showAittStatus(text, type) {
           statusMsg.textContent = text;
@@ -2059,8 +2292,8 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
         }
 
         function parseCaseIdList(raw) {
-          const matches = String(raw || '').match(/\b\d{5,12}\b/g) || [];
-          return [...new Set(matches)];
+          const matches = String(raw || '').match(/\b[A-Za-z]{0,4}\d{5,12}\b/g) || [];
+          return [...new Set(matches.map((m) => m.toUpperCase()))];
         }
 
         function fmtDatePart(raw) {
@@ -2083,9 +2316,13 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
           let logText = data && data.nonhp_log && typeof data.nonhp_log.log === 'string'
             ? data.nonhp_log.log.trim() : '';
           const sub0 = Array.isArray(data && data.subs) && data.subs.length ? data.subs[0] : {};
-          const wo = (data && data.wonumber) || sub0.subcase_wonumber || '';
+          const hpCase = String((data && data.hp_case_id) || (sub0 && sub0.hp_case_id) || '').trim();
+          const wo = String((data && data.wonumber) || (sub0 && sub0.subcase_wonumber) || '').trim();
           if (logText) {
-            if (wo && !logText.includes(String(wo))) {
+            if (hpCase && !/^\s*HP\s*Case\s*[:：]/im.test(logText)) {
+              logText += `\nHP Case : ${hpCase}`;
+            }
+            if (wo && !logText.includes(wo)) {
               logText += `\nWork Order : ${wo}`;
             }
             return logText;
@@ -2096,6 +2333,8 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
           return [
             `Project : ${(data && (data.project_name || data.project_code)) || ''}`,
             `${(data && (data.case_id || data.hp_case_id || data.maincase_id)) || ''}`,
+            ...(hpCase ? [`HP Case : ${hpCase}`] : []),
+            ...(wo ? [`Work Order : ${wo}`] : []),
             `Cso No : ${(data && data.case_refer) || sub0.csono || ''}`,
             `Sub : ${(data && data.subcase) || sub0.subcase || '1'}`,
             `Problem Type : ${(data && (data.problem_type_name || data.case_type)) || 'Hardware'}`,
@@ -2114,6 +2353,61 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
           ].join('\n');
         }
 
+        function setAllFetchDisabled(disabled) {
+          btnFetch.disabled = disabled;
+          btnAppend.disabled = disabled;
+          if (btnOnsite) btnOnsite.disabled = disabled;
+          if (btnOnsiteAppend) btnOnsiteAppend.disabled = disabled;
+        }
+
+        async function discoverCasePdfs(caseData, targetList) {
+          try {
+            const maincaseId = caseData && caseData.maincase_id ? String(caseData.maincase_id).trim() : '';
+            const sub0 = Array.isArray(caseData && caseData.subs) && caseData.subs.length ? caseData.subs[0] : {};
+            const subcaseId = String((caseData && caseData.subcase_id) || (sub0 && sub0.subcase_id) || '').trim();
+            const caseLabel = String((caseData && (caseData.case_id || caseData.hp_case_id || caseData.maincase_id)) || '').trim();
+            if (!maincaseId && !subcaseId) return;
+
+            const qs = new URLSearchParams();
+            if (maincaseId) qs.set('maincase_id', maincaseId);
+            if (subcaseId) qs.set('subcase_id', subcaseId);
+            if (caseLabel) qs.set('case_id', caseLabel);
+
+            const resp = await fetch(`/api/casefiles?${qs.toString()}`, {
+              method: 'GET',
+              headers: { 'Accept': 'application/json' }
+            });
+            const ct = resp.headers.get('content-type') || '';
+            if (!resp.ok || !ct.includes('application/json')) return;
+            const payload = await resp.json();
+            const foundFiles = Array.isArray(payload && payload.files) ? payload.files : [];
+            const matchIds = [...new Set([
+              maincaseId,
+              caseData && caseData.case_id ? String(caseData.case_id).trim() : '',
+              caseData && caseData.hp_case_id ? String(caseData.hp_case_id).trim() : '',
+              caseData && caseData.case_refer ? String(caseData.case_refer).trim() : '',
+              sub0 && sub0.csono ? String(sub0.csono).trim() : ''
+            ].filter(Boolean))];
+
+            for (const f of foundFiles) {
+              if (!f || !f.key) continue;
+              if (targetList.some((x) => x.key === f.key)) continue;
+              targetList.push({
+                key: f.key,
+                type: f.type,
+                id: f.id,
+                label: f.label,
+                file_store_name: f.file_store_name || '',
+                case_label: f.case_label || caseLabel,
+                checked: !!f.default_checked,
+                matchIds
+              });
+            }
+          } catch (e) {
+            console.warn('discoverCasePdfs skipped:', e);
+          }
+        }
+
         async function runFetch(appendMode) {
           if (window.location.protocol === 'file:') {
             showAittStatus('ฟังก์ชันดึงเลขเคสใช้งานได้เมื่อเปิดผ่านเว็บ Netlify ของคุณ', 'err');
@@ -2125,28 +2419,18 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
             inCaseIds.focus();
             return;
           }
-          const pin = getSavedPin();
-          if (!pin) {
-            tokenPanel.classList.remove('hidden');
-            showAittStatus('กรุณาใส่รหัส PIN แล้วกด "บันทึก PIN" ก่อนใช้งานครั้งแรกครับ', 'err');
-            inPin.focus();
-            return;
-          }
 
-          btnFetch.disabled = true;
-          btnAppend.disabled = true;
+          setAllFetchDisabled(true);
           showAittStatus(`กำลังดึงข้อมูล ${ids.length} เคสจาก AITT...`, 'info');
 
           const tickets = [];
           const failed = [];
+          const foundPdfs = appendMode ? [...aittAttachedPdfs] : [];
           try {
             for (const id of ids) {
               const resp = await fetch(`/api/casedetail/${encodeURIComponent(id)}`, {
                 method: 'GET',
-                headers: {
-                  'Accept': 'application/json',
-                  'x-app-pin': pin
-                }
+                headers: { 'Accept': 'application/json' }
               });
               const ct = resp.headers.get('content-type') || '';
               if (!ct.includes('application/json')) {
@@ -2155,18 +2439,12 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
               }
               const data = await resp.json();
               if (!resp.ok) {
-                if (data && data.error === 'PIN_INVALID') {
-                  tokenPanel.classList.remove('hidden');
-                  showAittStatus('รหัส PIN ไม่ถูกต้อง กรุณากรอก PIN ให้ตรงกับ APP_PIN ในหลังบ้าน Netlify', 'err');
-                  inPin.focus();
-                  return;
-                }
                 if (data && data.error === 'TOKEN_EXPIRED') {
                   showAittStatus('AITT_TOKEN ในหลังบ้าน Netlify หมดอายุแล้ว กรุณาไปอัปเดตค่า AITT_TOKEN ใน Netlify แล้วกด Deploy ใหม่ครับ', 'err');
                   return;
                 }
                 if (data && data.error === 'MISSING_ENV') {
-                  showAittStatus(data.message || 'ยังไม่ได้ตั้งค่า Environment Variables ในหลังบ้าน Netlify', 'err');
+                  showAittStatus(data.message || 'ยังไม่ได้ตั้งค่า AITT_TOKEN ในหลังบ้าน Netlify', 'err');
                   return;
                 }
                 failed.push(`${id} (${(data && data.message) || 'HTTP ' + resp.status})`);
@@ -2177,6 +2455,7 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
                 continue;
               }
               tickets.push(jsonToTicketText(data));
+              await discoverCasePdfs(data, foundPdfs);
             }
 
             if (!tickets.length) {
@@ -2194,52 +2473,152 @@ User แจ้งว่าลองสลับ Adapter มาใช้เปิ
             parseTicketText(rawEl.value);
             inCaseIds.value = '';
 
+            aittAttachedPdfs = foundPdfs;
+            renderAittPdfBox();
+            const autoPdfCnt = aittAttachedPdfs.filter((f) => f.checked).length;
             let okMsg = `ดึงข้อมูลสำเร็จ ${tickets.length} เคส ✓`;
+            if (autoPdfCnt) okMsg += ` + ไฟล์ PDF แนบ ${autoPdfCnt} ไฟล์`;
             if (failed.length) okMsg += ` (ไม่พบ: ${failed.join(', ')})`;
             showAittStatus(okMsg, 'ok');
           } catch (err) {
             showAittStatus(`เชื่อมต่อไม่สำเร็จ: ${err.message}`, 'err');
           } finally {
-            btnFetch.disabled = false;
-            btnAppend.disabled = false;
+            setAllFetchDisabled(false);
           }
         }
 
-        btnToggleToken.addEventListener('click', () => {
-          tokenPanel.classList.toggle('hidden');
-          if (!tokenPanel.classList.contains('hidden')) inPin.focus();
-        });
-
-        btnSavePin.addEventListener('click', () => {
-          const val = (inPin.value || '').trim();
-          if (!val) {
-            showAittStatus('กรุณากรอกรหัส PIN ก่อนกดบันทึก', 'err');
+        async function runFetchOnsite(appendMode) {
+          if (window.location.protocol === 'file:') {
+            showAittStatus('ฟังก์ชันดึงใบงาน Onsite ใช้งานได้เมื่อเปิดผ่านเว็บ Netlify ของคุณ', 'err');
             return;
           }
-          try { localStorage.setItem(PIN_KEY, val); } catch (e) {}
-          inPin.value = '';
-          tokenPanel.classList.add('hidden');
-          updateBadge();
-          showAittStatus('บันทึกรหัส PIN เรียบร้อย พร้อมดึงข้อมูลเคสแล้ว ✓', 'ok');
-        });
 
-        btnClearPin.addEventListener('click', () => {
-          try { localStorage.removeItem(PIN_KEY); } catch (e) {}
-          inPin.value = '';
-          updateBadge();
-          showAittStatus('ล้างรหัส PIN แล้ว', 'info');
-        });
+          const engId = inEngineer ? inEngineer.value.trim().toUpperCase() : '';
+          const onsiteDate = inOnsiteDate ? inOnsiteDate.value.trim() : '';
+          if (inEngineer) {
+            inEngineer.value = engId;
+            try {
+              if (engId) localStorage.setItem(ENG_KEY, engId);
+              else localStorage.removeItem(ENG_KEY);
+            } catch (e) {}
+          }
+
+          setAllFetchDisabled(true);
+          const whoLabel = engId ? `ของ ${engId}` : 'ทั้งหมด';
+          showAittStatus(`กำลังดึงรายชื่อใบงาน Onsite ${whoLabel}...`, 'info');
+
+          try {
+            const qs = new URLSearchParams();
+            if (engId) qs.set('engineer', engId);
+            if (onsiteDate) qs.set('date', onsiteDate);
+            const onsiteUrl = qs.toString() ? `/api/onsite?${qs.toString()}` : '/api/onsite';
+
+            const listResp = await fetch(onsiteUrl, {
+              method: 'GET',
+              headers: { 'Accept': 'application/json' }
+            });
+            const listCt = listResp.headers.get('content-type') || '';
+            if (!listCt.includes('application/json')) {
+              showAittStatus('ยังไม่พบฟังก์ชัน /api/onsite — กรุณาอัปโหลดไฟล์ onsite.js และ netlify.toml ขึ้น GitHub ครับ', 'err');
+              return;
+            }
+            const listData = await listResp.json();
+            if (!listResp.ok) {
+              if (listData && listData.error === 'TOKEN_EXPIRED') {
+                showAittStatus('AITT_TOKEN ในหลังบ้าน Netlify หมดอายุแล้ว กรุณาไปอัปเดตค่า AITT_TOKEN ใน Netlify แล้วกด Deploy ใหม่ครับ', 'err');
+                return;
+              }
+              showAittStatus((listData && listData.message) || `ดึงรายชื่อ Onsite ไม่สำเร็จ (HTTP ${listResp.status})`, 'err');
+              return;
+            }
+
+            const onsiteCases = Array.isArray(listData && listData.cases) ? listData.cases : [];
+            if (!onsiteCases.length) {
+              const stLabel = listData && listData.status ? ` (สถานะ: ${listData.status})` : '';
+              showAittStatus(`ไม่พบใบงานค้างในเมนู Onsite ขณะนี้${stLabel}`, 'info');
+              return;
+            }
+
+            const ids = [...new Set(onsiteCases.map((c) => String(c.maincase_id || c.id || '').trim()).filter(Boolean))];
+            const tickets = [];
+            const failed = [];
+            const foundPdfs = appendMode ? [...aittAttachedPdfs] : [];
+
+            for (let i = 0; i < ids.length; i++) {
+              const id = ids[i];
+              showAittStatus(`พบใบงาน Onsite ${ids.length} เคส — กำลังดึงรายละเอียด (${i + 1}/${ids.length})...`, 'info');
+              const resp = await fetch(`/api/casedetail/${encodeURIComponent(id)}`, {
+                method: 'GET',
+                headers: { 'Accept': 'application/json' }
+              });
+              const ct = resp.headers.get('content-type') || '';
+              if (!ct.includes('application/json')) {
+                showAittStatus('ยังไม่พบหลังบ้าน Netlify Function — กรุณาตรวจสอบการ Deploy บน Netlify ครับ', 'err');
+                return;
+              }
+              const data = await resp.json();
+              if (!resp.ok) {
+                if (data && data.error === 'TOKEN_EXPIRED') {
+                  showAittStatus('AITT_TOKEN ในหลังบ้าน Netlify หมดอายุแล้ว กรุณาไปอัปเดตค่า AITT_TOKEN ใน Netlify แล้วกด Deploy ใหม่ครับ', 'err');
+                  return;
+                }
+                failed.push(`${id} (${(data && data.message) || 'HTTP ' + resp.status})`);
+                continue;
+              }
+              if (!data || (!data.maincase_id && !data.case_id && !data.nonhp_log)) {
+                failed.push(`${id} (ไม่พบข้อมูล)`);
+                continue;
+              }
+              tickets.push(jsonToTicketText(data));
+              await discoverCasePdfs(data, foundPdfs);
+            }
+
+            if (!tickets.length) {
+              showAittStatus(`ดึงรายละเอียดใบงาน Onsite ไม่สำเร็จ: ${failed.join(', ')}`, 'err');
+              return;
+            }
+
+            const rawEl = document.getElementById('in-rawTicket');
+            const joined = tickets.join('\n\n');
+            if (appendMode && rawEl.value.trim()) {
+              rawEl.value = rawEl.value.trim() + '\n\n' + joined;
+            } else {
+              rawEl.value = joined;
+            }
+            parseTicketText(rawEl.value);
+
+            aittAttachedPdfs = foundPdfs;
+            renderAittPdfBox();
+            const autoPdfCnt = aittAttachedPdfs.filter((f) => f.checked).length;
+            let okMsg = `ดึงใบงาน Onsite สำเร็จ ${tickets.length} เคส ✓`;
+            if (autoPdfCnt) okMsg += ` + ไฟล์ PDF แนบ ${autoPdfCnt} ไฟล์`;
+            if (failed.length) okMsg += ` (ไม่พบ: ${failed.join(', ')})`;
+            showAittStatus(okMsg, 'ok');
+          } catch (err) {
+            showAittStatus(`เชื่อมต่อไม่สำเร็จ: ${err.message}`, 'err');
+          } finally {
+            setAllFetchDisabled(false);
+          }
+        }
 
         btnFetch.addEventListener('click', () => runFetch(false));
         btnAppend.addEventListener('click', () => runFetch(true));
+        if (btnOnsite) btnOnsite.addEventListener('click', () => runFetchOnsite(false));
+        if (btnOnsiteAppend) btnOnsiteAppend.addEventListener('click', () => runFetchOnsite(true));
+        if (inEngineer) {
+          inEngineer.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              runFetchOnsite(false);
+            }
+          });
+        }
         inCaseIds.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
             runFetch(false);
           }
         });
-
-        updateBadge();
       }
 
       document.getElementById('in-rawTicket').value = SAMPLE_TICKET;

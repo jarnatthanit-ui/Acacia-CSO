@@ -6,3 +6,18 @@
   from = "/api/casedetail/*"
   to = "/.netlify/functions/casedetail?id=:splat"
   status = 200
+
+[[redirects]]
+  from = "/api/onsite"
+  to = "/.netlify/functions/onsite"
+  status = 200
+
+[[redirects]]
+  from = "/api/onsite/*"
+  to = "/.netlify/functions/onsite?date=:splat"
+  status = 200
+
+[[redirects]]
+  from = "/api/casefiles"
+  to = "/.netlify/functions/casefiles"
+  status = 200
