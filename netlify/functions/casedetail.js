@@ -1,12 +1,3 @@
-const crypto = require("crypto");
-
-function safeEqual(a, b) {
-  const bufA = Buffer.from(String(a || ""), "utf8");
-  const bufB = Buffer.from(String(b || ""), "utf8");
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
 function jsonResponse(statusCode, body) {
   return {
     statusCode,
@@ -42,12 +33,11 @@ async function searchMainCaseId(searchText, authHeader) {
     return { error: "NOT_FOUND", status: 404 };
   }
 
-  // Prefer exact case_id or maincase_id match
-  const exact = list.find(
-    (item) =>
-      String(item.case_id || "").trim() === String(searchText) ||
-      String(item.maincase_id || "").trim() === String(searchText)
-  );
+  const targetUpper = String(searchText).trim().toUpperCase();
+  const exact = list.find((item) => {
+    const cands = [item.case_id, item.maincase_id, item.hp_case_id, item.case_refer];
+    return cands.some((v) => String(v || "").trim().toUpperCase() === targetUpper);
+  });
   const picked = exact || list[0];
   if (!picked || !picked.maincase_id) {
     return { error: "NOT_FOUND", status: 404 };
@@ -88,15 +78,7 @@ exports.handler = async (event) => {
     return jsonResponse(405, { error: "METHOD_NOT_ALLOWED", message: "รองรับเฉพาะ GET" });
   }
 
-  const appPin = (process.env.APP_PIN || "").trim();
   const rawToken = (process.env.AITT_TOKEN || "").trim();
-
-  if (!appPin) {
-    return jsonResponse(500, {
-      error: "MISSING_ENV",
-      message: "ยังไม่ได้ตั้งค่า APP_PIN ใน Environment Variables ของ Netlify"
-    });
-  }
   if (!rawToken) {
     return jsonResponse(500, {
       error: "MISSING_ENV",
@@ -104,42 +86,28 @@ exports.handler = async (event) => {
     });
   }
 
-  const headers = event.headers || {};
-  const providedPin = (
-    headers["x-app-pin"] ||
-    headers["X-App-Pin"] ||
-    (event.queryStringParameters && event.queryStringParameters.pin) ||
-    ""
-  ).trim();
-
-  if (!providedPin || !safeEqual(providedPin, appPin)) {
-    return jsonResponse(401, {
-      error: "PIN_INVALID",
-      message: "รหัส PIN ไม่ถูกต้อง"
-    });
-  }
-
   let inputId = (event.queryStringParameters && event.queryStringParameters.id) || "";
   if (!inputId && event.path) {
-    const m = event.path.match(/(\d{5,12})$/);
+    const m = event.path.match(/([A-Za-z]{0,4}\d{5,12})$/);
     if (m) inputId = m[1];
   }
-  inputId = String(inputId).trim();
+  inputId = String(inputId).trim().toUpperCase();
 
-  if (!/^\d{5,12}$/.test(inputId)) {
+  if (!/^[A-Z]{0,4}\d{5,12}$/.test(inputId)) {
     return jsonResponse(400, {
       error: "INVALID_ID",
-      message: "เลขเคสไม่ถูกต้อง (ต้องเป็นตัวเลข 5-12 หลัก)"
+      message: "เลขเคสไม่ถูกต้อง (ตัวอย่าง: 1479305, 2612180099 หรือ N6910022911)"
     });
   }
 
   const authHeader = /^Bearer\s+/i.test(rawToken) ? rawToken : `Bearer ${rawToken}`;
+  const hasLetterPrefix = /^[A-Z]/.test(inputId);
 
   try {
     let targetMainCaseId = inputId;
 
-    // 9-12 digit Case ID (e.g. 2612020157): search via /api/search-case first
-    if (inputId.length >= 9) {
+    // Alphanumeric Case ID (e.g. N6910022911) or 9-12 digit Case ID (e.g. 2612180099): search via /api/search-case first
+    if (hasLetterPrefix || inputId.length >= 9) {
       const found = await searchMainCaseId(inputId, authHeader);
       if (found.error === "TOKEN_EXPIRED") {
         return jsonResponse(401, {
@@ -164,8 +132,8 @@ exports.handler = async (event) => {
 
     let detail = await fetchCaseDetail(targetMainCaseId, authHeader);
 
-    // Fallback: if short ID wasn't found directly as maincase_id, try /api/search-case
-    if (detail.error === "NOT_FOUND" && inputId.length < 9) {
+    // Fallback: if short numeric ID wasn't found directly as maincase_id, try /api/search-case
+    if (detail.error === "NOT_FOUND" && !hasLetterPrefix && inputId.length < 9) {
       const found = await searchMainCaseId(inputId, authHeader);
       if (found.maincaseId && found.maincaseId !== targetMainCaseId) {
         detail = await fetchCaseDetail(found.maincaseId, authHeader);
