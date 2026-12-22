@@ -34,14 +34,18 @@ async function fetchJson(url, authHeader, options = {}) {
     fetchOpts.body = JSON.stringify(options.body);
   }
   const resp = await fetch(url, fetchOpts);
-  if (resp.status === 401 || resp.status === 403) {
+  if (resp.status === 401) {
     return { error: "TOKEN_EXPIRED", status: 401 };
   }
+  if (resp.status === 403) {
+    return { error: "FORBIDDEN", status: 403 };
+  }
   if (!resp.ok) {
-    return { error: "UPSTREAM_ERROR", status: resp.status };
+    const detail = await resp.text().catch(() => "");
+    return { error: "UPSTREAM_ERROR", status: resp.status, detail: detail.slice(0, 200) };
   }
   const data = await resp.json().catch(() => null);
-  return { data };
+  return { status: resp.status, data };
 }
 
 function normalizeCaseItem(item, onsiteAt) {
@@ -67,17 +71,69 @@ function normalizeCaseItem(item, onsiteAt) {
 
 function extractRows(payload) {
   if (Array.isArray(payload)) return payload;
-  if (payload && Array.isArray(payload.data)) return payload.data;
-  if (payload && Array.isArray(payload.cases)) return payload.cases;
+  if (!payload || typeof payload !== "object") return [];
+  const candidates = [
+    payload.data,
+    payload.cases,
+    payload.result,
+    payload.results,
+    payload.items,
+    payload.rows,
+    payload.list,
+    payload.tasks
+  ];
+  for (const c of candidates) {
+    if (Array.isArray(c)) return c;
+  }
+  if (payload.data && typeof payload.data === "object") {
+    if (Array.isArray(payload.data.data)) return payload.data.data;
+    if (Array.isArray(payload.data.cases)) return payload.data.cases;
+    if (Array.isArray(payload.data.items)) return payload.data.items;
+  }
   return [];
 }
 
-function extractEmpIdFromAccount(accountPayload) {
-  if (!accountPayload || typeof accountPayload !== "object") return "";
-  const direct = accountPayload.emp_id || accountPayload.emp_code || accountPayload.engineer_id;
+function extractZones(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== "object") return [];
+  const candidates = [
+    payload.zone,
+    payload.zones,
+    payload.branches,
+    payload.data,
+    payload.data && payload.data.zone,
+    payload.data && payload.data.zones,
+    payload.data && payload.data.branches
+  ];
+  for (const c of candidates) {
+    if (Array.isArray(c)) return c;
+  }
+  return [];
+}
+
+function extractBranchId(z) {
+  if (z == null) return "";
+  if (typeof z === "string" || typeof z === "number") return String(z).trim();
+  const val = z.branch_id ?? z.zone_id ?? z.id ?? z.branchId ?? z.zoneId ?? z.code;
+  return val != null ? String(val).trim() : "";
+}
+
+function extractEmpId(obj) {
+  if (!obj || typeof obj !== "object") return "";
+  const direct =
+    obj.emp_id ||
+    obj.emp_code ||
+    obj.engineer_id ||
+    obj.employee_id ||
+    obj.eng_id ||
+    obj.code;
   if (direct) return String(direct).trim().toUpperCase();
-  if (accountPayload.data && typeof accountPayload.data === "object") {
-    const nested = accountPayload.data.emp_id || accountPayload.data.emp_code || accountPayload.data.engineer_id;
+  if (obj.data && typeof obj.data === "object") {
+    const nested =
+      obj.data.emp_id ||
+      obj.data.emp_code ||
+      obj.data.engineer_id ||
+      obj.data.employee_id;
     if (nested) return String(nested).trim().toUpperCase();
   }
   return "";
@@ -100,6 +156,7 @@ exports.handler = async (event) => {
   const authHeader = /^Bearer\s+/i.test(rawToken) ? rawToken : `Bearer ${rawToken}`;
   const requestedDate = String(qs.date || "").trim();
   const engineerId = String(qs.engineer || "").trim().toUpperCase();
+  const isDebug = qs.debug === "1" || qs.debug === "true";
 
   try {
     const seenIds = new Set();
@@ -182,7 +239,7 @@ exports.handler = async (event) => {
       return { ok: true, status, dates: detailDates };
     };
 
-    // Mode A: Fetch Onsite cases for a specific engineer ID (e.g. P19-023)
+    // Mode A: Fetch Onsite cases for a specific engineer ID
     if (engineerId) {
       if (!/^[A-Z0-9_-]{3,20}$/.test(engineerId)) {
         return jsonResponse(400, {
@@ -193,8 +250,9 @@ exports.handler = async (event) => {
 
       const targetDate = requestedDate || getTodayBangkok();
       let source = "";
+      const debugInfo = {};
 
-      // Step 1: If engineerId matches the AITT_TOKEN owner, use the direct /api/engineer/view-assigned endpoint
+      // Step 1: Direct endpoint if engineerId matches AITT_TOKEN owner
       const acctRes = await fetchJson(
         "https://api.aittservice.com/api/account-detail",
         authHeader
@@ -206,7 +264,9 @@ exports.handler = async (event) => {
         });
       }
 
-      const ownerEmpId = !acctRes.error ? extractEmpIdFromAccount(acctRes.data) : "";
+      const ownerEmpId = !acctRes.error ? extractEmpId(acctRes.data) : "";
+      debugInfo.ownerEmpId = ownerEmpId;
+
       if (ownerEmpId && ownerEmpId === engineerId) {
         const ownRes = await fetchOwnOnsite(requestedDate || targetDate);
         if (ownRes.error === "TOKEN_EXPIRED") {
@@ -220,7 +280,7 @@ exports.handler = async (event) => {
         }
       }
 
-      // Step 2: Query active zones via /api/get-zone/{date} and fetch /api/view-assigned/{date}/{branch_id}
+      // Step 2: Query active zones and /api/view-assigned/{date}/{branch_id}
       if (!cases.length) {
         const zoneRes = await fetchJson(
           `https://api.aittservice.com/api/get-zone/${encodeURIComponent(targetDate)}`,
@@ -233,24 +293,25 @@ exports.handler = async (event) => {
           });
         }
 
-        const rawZones =
-          zoneRes && !zoneRes.error && zoneRes.data
-            ? (Array.isArray(zoneRes.data.zone)
-                ? zoneRes.data.zone
-                : Array.isArray(zoneRes.data)
-                  ? zoneRes.data
-                  : [])
-            : [];
-
+        const rawZones = !zoneRes.error ? extractZones(zoneRes.data) : [];
         const branchIds = [];
         for (const z of rawZones) {
-          const bid = z && z.branch_id != null ? String(z.branch_id).trim() : "";
+          const bid = extractBranchId(z);
           if (bid && !branchIds.includes(bid)) branchIds.push(bid);
         }
 
+        debugInfo.zone = {
+          status: zoneRes.status || null,
+          error: zoneRes.error || null,
+          keys: zoneRes.data && typeof zoneRes.data === "object" ? Object.keys(zoneRes.data) : null,
+          count: rawZones.length,
+          branchIds: branchIds.slice(0, 15),
+          sample: rawZones[0] || null
+        };
+
         if (branchIds.length > 0) {
           const zoneResults = await Promise.all(
-            branchIds.slice(0, 30).map((bid) =>
+            branchIds.slice(0, 100).map((bid) =>
               fetchJson(
                 `https://api.aittservice.com/api/view-assigned/${encodeURIComponent(targetDate)}/${encodeURIComponent(bid)}`,
                 authHeader
@@ -258,22 +319,56 @@ exports.handler = async (event) => {
             )
           );
 
+          let okCount = 0;
+          let sampleStatus = null;
+          let sampleKeys = null;
+          let sampleRowKeys = null;
+          const foundEmpIds = new Set();
+
           for (const vaRes of zoneResults) {
-            if (!vaRes || vaRes.error || !vaRes.data) continue;
-            const engList = Array.isArray(vaRes.data.data)
-              ? vaRes.data.data
-              : Array.isArray(vaRes.data)
-                ? vaRes.data
-                : [];
+            if (!vaRes) continue;
+            if (sampleStatus == null) sampleStatus = vaRes.status || vaRes.error || null;
+            if (vaRes.error || !vaRes.data) continue;
+            okCount++;
+
+            if (!sampleKeys && typeof vaRes.data === "object") {
+              sampleKeys = Array.isArray(vaRes.data) ? ["Array"] : Object.keys(vaRes.data);
+            }
+
+            const engList = extractRows(vaRes.data);
             for (const eng of engList) {
-              const empId = String((eng && (eng.emp_id || eng.emp_code)) || "").trim().toUpperCase();
-              if (empId === engineerId && Array.isArray(eng.cases)) {
-                for (const c of eng.cases) {
-                  pushItem(c, targetDate);
+              if (!sampleRowKeys && eng && typeof eng === "object") {
+                sampleRowKeys = Object.keys(eng);
+              }
+              const empId = extractEmpId(eng);
+              if (empId) foundEmpIds.add(empId);
+
+              if (empId === engineerId) {
+                const nestedCases = Array.isArray(eng.cases)
+                  ? eng.cases
+                  : Array.isArray(eng.tasks)
+                    ? eng.tasks
+                    : Array.isArray(eng.data)
+                      ? eng.data
+                      : null;
+
+                if (nestedCases) {
+                  for (const c of nestedCases) pushItem(c, targetDate);
+                } else {
+                  pushItem(eng, targetDate);
                 }
               }
             }
           }
+
+          debugInfo.viewAssigned = {
+            queried: branchIds.length,
+            okCount,
+            sampleStatus,
+            sampleKeys,
+            sampleRowKeys,
+            foundEmpIds: Array.from(foundEmpIds).slice(0, 20)
+          };
 
           if (cases.length > 0) {
             source = "view-assigned-by-zone";
@@ -281,7 +376,7 @@ exports.handler = async (event) => {
         }
       }
 
-      // Step 3: Fallback to POST /api/it/task/search-onsite (historical/GPS-logged records)
+      // Step 3: Fallback to POST /api/it/task/search-onsite
       if (!cases.length) {
         const searchRes = await fetchJson(
           "https://api.aittservice.com/api/it/task/search-onsite",
@@ -297,6 +392,16 @@ exports.handler = async (event) => {
             message: "AITT_TOKEN หมดอายุ กรุณาอัปเดตค่า AITT_TOKEN ในหลังบ้าน Netlify"
           });
         }
+
+        debugInfo.searchOnsite = {
+          status: searchRes.status || null,
+          error: searchRes.error || null,
+          keys: searchRes.data && typeof searchRes.data === "object"
+            ? (Array.isArray(searchRes.data) ? ["Array"] : Object.keys(searchRes.data))
+            : null,
+          detail: searchRes.detail || null
+        };
+
         if (!searchRes.error && searchRes.data) {
           for (const row of extractRows(searchRes.data)) {
             pushItem(row, targetDate);
@@ -307,14 +412,17 @@ exports.handler = async (event) => {
         }
       }
 
-      return jsonResponse(200, {
+      const payload = {
         status: `engineer:${engineerId}`,
         engineer: engineerId,
         date: targetDate,
         source: source || "none",
         total: cases.length,
         cases
-      });
+      };
+      if (isDebug) payload.debug = debugInfo;
+
+      return jsonResponse(200, payload);
     }
 
     // Mode B: Default — fetch Onsite cases of the AITT_TOKEN owner
