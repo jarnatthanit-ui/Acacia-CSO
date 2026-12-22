@@ -41,8 +41,7 @@ async function fetchJson(url, authHeader, options = {}) {
     return { error: "FORBIDDEN", status: 403 };
   }
   if (!resp.ok) {
-    const detail = await resp.text().catch(() => "");
-    return { error: "UPSTREAM_ERROR", status: resp.status, detail: detail.slice(0, 200) };
+    return { error: "UPSTREAM_ERROR", status: resp.status };
   }
   const data = await resp.json().catch(() => null);
   return { status: resp.status, data };
@@ -156,7 +155,6 @@ exports.handler = async (event) => {
   const authHeader = /^Bearer\s+/i.test(rawToken) ? rawToken : `Bearer ${rawToken}`;
   const requestedDate = String(qs.date || "").trim();
   const engineerId = String(qs.engineer || "").trim().toUpperCase();
-  const isDebug = qs.debug === "1" || qs.debug === "true";
 
   try {
     const seenIds = new Set();
@@ -250,7 +248,6 @@ exports.handler = async (event) => {
 
       const targetDate = requestedDate || getTodayBangkok();
       let source = "";
-      const debugInfo = {};
 
       // Step 1: Direct endpoint if engineerId matches AITT_TOKEN owner
       const acctRes = await fetchJson(
@@ -265,8 +262,6 @@ exports.handler = async (event) => {
       }
 
       const ownerEmpId = !acctRes.error ? extractEmpId(acctRes.data) : "";
-      debugInfo.ownerEmpId = ownerEmpId;
-
       if (ownerEmpId && ownerEmpId === engineerId) {
         const ownRes = await fetchOwnOnsite(requestedDate || targetDate);
         if (ownRes.error === "TOKEN_EXPIRED") {
@@ -300,15 +295,6 @@ exports.handler = async (event) => {
           if (bid && !branchIds.includes(bid)) branchIds.push(bid);
         }
 
-        debugInfo.zone = {
-          status: zoneRes.status || null,
-          error: zoneRes.error || null,
-          keys: zoneRes.data && typeof zoneRes.data === "object" ? Object.keys(zoneRes.data) : null,
-          count: rawZones.length,
-          branchIds: branchIds.slice(0, 15),
-          sample: rawZones[0] || null
-        };
-
         if (branchIds.length > 0) {
           const zoneResults = await Promise.all(
             branchIds.slice(0, 100).map((bid) =>
@@ -319,30 +305,11 @@ exports.handler = async (event) => {
             )
           );
 
-          let okCount = 0;
-          let sampleStatus = null;
-          let sampleKeys = null;
-          let sampleRowKeys = null;
-          const foundEmpIds = new Set();
-
           for (const vaRes of zoneResults) {
-            if (!vaRes) continue;
-            if (sampleStatus == null) sampleStatus = vaRes.status || vaRes.error || null;
-            if (vaRes.error || !vaRes.data) continue;
-            okCount++;
-
-            if (!sampleKeys && typeof vaRes.data === "object") {
-              sampleKeys = Array.isArray(vaRes.data) ? ["Array"] : Object.keys(vaRes.data);
-            }
-
+            if (!vaRes || vaRes.error || !vaRes.data) continue;
             const engList = extractRows(vaRes.data);
             for (const eng of engList) {
-              if (!sampleRowKeys && eng && typeof eng === "object") {
-                sampleRowKeys = Object.keys(eng);
-              }
               const empId = extractEmpId(eng);
-              if (empId) foundEmpIds.add(empId);
-
               if (empId === engineerId) {
                 const nestedCases = Array.isArray(eng.cases)
                   ? eng.cases
@@ -360,15 +327,6 @@ exports.handler = async (event) => {
               }
             }
           }
-
-          debugInfo.viewAssigned = {
-            queried: branchIds.length,
-            okCount,
-            sampleStatus,
-            sampleKeys,
-            sampleRowKeys,
-            foundEmpIds: Array.from(foundEmpIds).slice(0, 20)
-          };
 
           if (cases.length > 0) {
             source = "view-assigned-by-zone";
@@ -393,15 +351,6 @@ exports.handler = async (event) => {
           });
         }
 
-        debugInfo.searchOnsite = {
-          status: searchRes.status || null,
-          error: searchRes.error || null,
-          keys: searchRes.data && typeof searchRes.data === "object"
-            ? (Array.isArray(searchRes.data) ? ["Array"] : Object.keys(searchRes.data))
-            : null,
-          detail: searchRes.detail || null
-        };
-
         if (!searchRes.error && searchRes.data) {
           for (const row of extractRows(searchRes.data)) {
             pushItem(row, targetDate);
@@ -412,17 +361,14 @@ exports.handler = async (event) => {
         }
       }
 
-      const payload = {
+      return jsonResponse(200, {
         status: `engineer:${engineerId}`,
         engineer: engineerId,
         date: targetDate,
         source: source || "none",
         total: cases.length,
         cases
-      };
-      if (isDebug) payload.debug = debugInfo;
-
-      return jsonResponse(200, payload);
+      });
     }
 
     // Mode B: Default — fetch Onsite cases of the AITT_TOKEN owner
